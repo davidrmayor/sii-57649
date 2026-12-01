@@ -1,8 +1,8 @@
-// Mundo.cpp: implementation of the CMundo class.
+// MundoCliente.cpp: implementation of the CMundo class.
 //
 //////////////////////////////////////////////////////////////////////
 #include <fstream>
-#include "Mundo.h"
+#include "MundoCliente.h"
 #include "glut.h"
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -18,17 +18,20 @@
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 
-CMundo::CMundo()
+CMundoCliente::CMundoCliente()
 {
 	Init();
 }
 
-CMundo::~CMundo()
+CMundoCliente::~CMundoCliente()
 {
 	close(fd);
+	close(fd_sc);
+	close(fd_cs);
+        unlink("FIFO_CS");
 }
 
-void CMundo::InitGL()
+void CMundoCliente::InitGL()
 {
 	//Habilitamos las luces, la renderizacion y el color de los materiales
 	glEnable(GL_LIGHT0);
@@ -77,7 +80,7 @@ void print(char *mensaje, int x, int y, float r, float g, float b)
 
 	glEnable( GL_DEPTH_TEST );
 }
-void CMundo::OnDraw()
+void CMundoCliente::OnDraw()
 {
 	//Borrado de la pantalla	
    	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -117,13 +120,13 @@ void CMundo::OnDraw()
 	glutSwapBuffers();
 }
 
-void CMundo::OnTimer(int value)
+void CMundoCliente::OnTimer(int value)
 {	
 	if(dat->accion == 1) OnKeyboardDown('o', 0, 0);
 	if(dat->accion == -1) OnKeyboardDown('l', 0, 0);
 	jugador1.Mueve(0.025f);
 	jugador2.Mueve(0.025f);
-	esfera.Mueve(0.025f);
+	//esfera.Mueve(0.025f);
 	dat->esfera = esfera;
 	dat->raqueta1 = jugador2;
 	int i;
@@ -140,45 +143,49 @@ void CMundo::OnTimer(int value)
 	{
 		// ... tu código existente ...
 		puntos2++;
-		sprintf(buffer, "Jugador 2 marca 1 punto, lleva un total de %d puntos.", puntos2);
-		write(fd, buffer, strlen(buffer)+1);
+		/*sprintf(buffer, "Jugador 2 marca 1 punto, lleva un total de %d puntos.", puntos2);
+		write(fd, buffer, strlen(buffer)+1);*/
 
 		if (puntos2 >= 3) {
-			sprintf(buffer, "Jugador 2 gana la partida. Fin del juego.");
+			/*sprintf(buffer, "Jugador 2 gana la partida. Fin del juego.");
 			write(fd, buffer, strlen(buffer)+1);
 			close(fd);
-			fd = -1;
+			fd = -1;*/
+			dat->fin=1;
 			exit(0);
 		}
 		
-		esfera.centro.x = 0.0f;
-		esfera.centro.y = 0.0f;
+		//esfera.centro.x = 0.0f;
+		//esfera.centro.y = 0.0f;
 	}
 
 	if(fondo_dcho.Rebota(esfera))
 	{
-		// ... tu código existente ...
-		std::cout << "marca puntos el 1 " << std::endl;
+	
 		puntos1++;
-		sprintf(buffer, "Jugador 1 marca 1 punto, lleva un total de %d puntos.", puntos1);
-		write(fd, buffer, strlen(buffer)+1);
+		/*sprintf(buffer, "Jugador 1 marca 1 punto, lleva un total de %d puntos.", puntos1);
+		write(fd, buffer, strlen(buffer)+1);*/
 
-                std::cout << "marca puntos el 1 fin" << std::endl;
 		if (puntos1 >= 3) {
-			sprintf(buffer, "Jugador 1 gana la partida. Fin del juego.");
+			/*sprintf(buffer, "Jugador 1 gana la partida. Fin del juego.");
 			write(fd, buffer, strlen(buffer)+1);
 			close(fd);
-			fd = -1;
+			fd = -1;*/
+			dat->fin=1;
 			exit(0);
 		}
 		
-		esfera.centro.x = 0.0f;
-		esfera.centro.y = 0.0f;
+		//esfera.centro.x = 0.0f;
+		//esfera.centro.y = 0.0f;
 	}
 
+	char cad[200]={0};int 
+	n = read(fd_sc, cad, sizeof(cad) - 1);
+	if (n > 0)
+		sscanf(cad,"%f %f %f %f %f %f %f %f %f %f %d %d", &esfera.centro.x,&esfera.centro.y, &jugador1.x1,&jugador1.y1,&jugador1.x2,&jugador1.y2, &jugador2.x1,&jugador2.y1,&jugador2.x2,&jugador2.y2, &puntos1, &puntos2); 
 }
 
-void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
+void CMundoCliente::OnKeyboardDown(unsigned char key, int x, int y)
 {
 	switch(key)
 	{
@@ -190,9 +197,12 @@ void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 	case 'o':jugador2.velocidad.y=4;break;
 
 	}
+	char teclas[200];
+	sprintf(teclas,"%c ", key);
+	write(fd_cs, teclas, strlen(teclas)+1);
 }
 
-void CMundo::Init()
+void CMundoCliente::Init()
 {
 	Plano p;
 //pared inferior
@@ -223,11 +233,12 @@ void CMundo::Init()
 	jugador2.x1=6;jugador2.y1=-1;
 	jugador2.x2=6;jugador2.y2=1;
 	
+	
 //FIFO
-	if ((fd=open("FIFO", O_WRONLY))<0) {
+	/*if ((fd=open("FIFO", O_WRONLY))<0) {
 		perror("No puede abrirse el FIFO");
 		exit(1);
-	}
+	}*/
 	
 //BOT
 	fd_bot = open("DatosMemCompartida.dat", O_RDWR | O_CREAT | O_TRUNC, 0666);
@@ -238,4 +249,27 @@ void CMundo::Init()
 	dat=(DatosMemCompartida*)direccion;
 	dat->esfera = esfera;
 	dat->raqueta1 = jugador2;
+	dat->pid_cliente = getpid();
+	dat->fin = 0;
+	
+	
+	
+//FIFO_SERVIDOR_CLIENTE
+	if ((fd_sc=open("FIFO_SC", O_RDONLY))<0) {
+		perror("No puede abrirse el FIFO entre servidor y cliente");
+		exit(1);
+	}
+	
+//FIFO CLIENTE_SERVIDOR
+	unlink("FIFI_CS");
+	
+	if (mkfifo("FIFO_CS", 0600)<0) {
+        perror("No puede crearse el FIFO entre cliente y servidor");
+    	}
+    
+	if ((fd_cs=open("FIFO_CS", O_WRONLY))<0) {
+		perror("No puede abrirse el FIFO entre cliente y servidor");
+		exit(1);
+	}
+
 }

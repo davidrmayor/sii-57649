@@ -7,6 +7,7 @@
 #include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <signal.h>
 
 int main(int argc,char* argv[])
 {
@@ -21,7 +22,7 @@ int main(int argc,char* argv[])
 		perror("Error al abrir el archivo"); 
 		return 1;
 	}
-	direccion=(char *)mmap(NULL, sizeof(DatosMemCompartida*), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	direccion=(char *)mmap(NULL, sizeof(DatosMemCompartida), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	if (direccion == MAP_FAILED)
 	{
 		perror("Error en la proyeccion mmap"); 
@@ -30,16 +31,18 @@ int main(int argc,char* argv[])
 	close(fd);
 	dat=(DatosMemCompartida*)direccion;
 
-	while(1)
+	while(!dat->fin)
 	{
+		if (kill(dat->pid_cliente, 0) == -1)
+        		break;
 		usleep(25000);
 		if (dat->esfera.centro.y - dat->raqueta1.y2 > 0){
 			dat -> accion = 1;
 		} else if (dat->esfera.centro.y - dat->raqueta1.y1 < 0){
 			dat -> accion = -1;
-		} // else dat -> accion = 0;
-		// X3 Completar la lógica
+		} else dat -> accion = 0;
 		// dat->jugador, por ejemplo, accede al identificador del jugador
 	}
+	munmap(dat, sizeof(DatosMemCompartida));
 	return 0;
 }
