@@ -26,9 +26,10 @@ CMundoCliente::CMundoCliente()
 CMundoCliente::~CMundoCliente()
 {
 	close(fd);
-	close(fd_sc);
+	sc_servidor.Close();
+	/*close(fd_sc);
 	close(fd_cs);
-        unlink("FIFO_CS");
+        unlink("FIFO_CS");*/
 }
 
 void CMundoCliente::InitGL()
@@ -124,13 +125,11 @@ void CMundoCliente::OnTimer(int value)
 {	
 	if(dat->accion == 1) OnKeyboardDown('o', 0, 0);
 	if(dat->accion == -1) OnKeyboardDown('l', 0, 0);
-	jugador1.Mueve(0.025f);
-	jugador2.Mueve(0.025f);
+	//jugador1.Mueve(0.025f);
+	//jugador2.Mueve(0.025f);
 	//esfera.Mueve(0.025f);
-	dat->esfera = esfera;
-	dat->raqueta1 = jugador2;
 	int i;
-	for(i=0;i<paredes.size();i++)
+	/*for(i=0;i<paredes.size();i++)
 	{
 		paredes[i].Rebota(esfera);
 		paredes[i].Rebota(jugador1);
@@ -141,16 +140,15 @@ void CMundoCliente::OnTimer(int value)
 	jugador2.Rebota(esfera);
 	if(fondo_izq.Rebota(esfera))
 	{
-		// ... tu código existente ...
 		puntos2++;
-		/*sprintf(buffer, "Jugador 2 marca 1 punto, lleva un total de %d puntos.", puntos2);
-		write(fd, buffer, strlen(buffer)+1);*/
+		sprintf(buffer, "Jugador 2 marca 1 punto, lleva un total de %d puntos.", puntos2);
+		write(fd, buffer, strlen(buffer)+1);
 
-		if (puntos2 >= 3) {
-			/*sprintf(buffer, "Jugador 2 gana la partida. Fin del juego.");
+		if (puntos2 >= 10) {
+			sprintf(buffer, "Jugador 2 gana la partida. Fin del juego.");
 			write(fd, buffer, strlen(buffer)+1);
 			close(fd);
-			fd = -1;*/
+			fd = -1;
 			dat->fin=1;
 			exit(0);
 		}
@@ -163,43 +161,52 @@ void CMundoCliente::OnTimer(int value)
 	{
 	
 		puntos1++;
-		/*sprintf(buffer, "Jugador 1 marca 1 punto, lleva un total de %d puntos.", puntos1);
-		write(fd, buffer, strlen(buffer)+1);*/
+		sprintf(buffer, "Jugador 1 marca 1 punto, lleva un total de %d puntos.", puntos1);
+		write(fd, buffer, strlen(buffer)+1);
 
-		if (puntos1 >= 3) {
-			/*sprintf(buffer, "Jugador 1 gana la partida. Fin del juego.");
+		if (puntos1 >= 10) {
+			sprintf(buffer, "Jugador 1 gana la partida. Fin del juego.");
 			write(fd, buffer, strlen(buffer)+1);
 			close(fd);
-			fd = -1;*/
+			fd = -1;
 			dat->fin=1;
 			exit(0);
 		}
 		
 		//esfera.centro.x = 0.0f;
 		//esfera.centro.y = 0.0f;
-	}
+	}*/
 
-	char cad[200]={0};int 
-	n = read(fd_sc, cad, sizeof(cad) - 1);
+	char cad[200]={0};
+	//n = read(fd_sc, cad, sizeof(cad) - 1);
+	int n = sc_servidor.Receive(cad, sizeof(cad));
 	if (n > 0)
 		sscanf(cad,"%f %f %f %f %f %f %f %f %f %f %d %d", &esfera.centro.x,&esfera.centro.y, &jugador1.x1,&jugador1.y1,&jugador1.x2,&jugador1.y2, &jugador2.x1,&jugador2.y1,&jugador2.x2,&jugador2.y2, &puntos1, &puntos2); 
+	else{
+		dat->fin=1;
+		exit(0);
+	}
+	
+	dat->esfera = esfera;
+	dat->raqueta1 = jugador2;
 }
 
 void CMundoCliente::OnKeyboardDown(unsigned char key, int x, int y)
 {
 	switch(key)
 	{
-//	case 'a':jugador1.velocidad.x=-1;break;
-//	case 'd':jugador1.velocidad.x=1;break;
+/*	case 'a':jugador1.velocidad.x=-1;break;
+	case 'd':jugador1.velocidad.x=1;break;
 	case 's':jugador1.velocidad.y=-4;break;
 	case 'w':jugador1.velocidad.y=4;break;
 	case 'l':jugador2.velocidad.y=-4;break;
 	case 'o':jugador2.velocidad.y=4;break;
-
+*/
 	}
-	char teclas[200];
+	char teclas[100];
 	sprintf(teclas,"%c ", key);
-	write(fd_cs, teclas, strlen(teclas)+1);
+	//write(fd_cs, teclas, strlen(teclas)+1);
+	sc_servidor.Send(teclas, strlen(teclas)+1);
 }
 
 void CMundoCliente::Init()
@@ -253,7 +260,7 @@ void CMundoCliente::Init()
 	dat->fin = 0;
 	
 	
-	
+/*	
 //FIFO_SERVIDOR_CLIENTE
 	if ((fd_sc=open("FIFO_SC", O_RDONLY))<0) {
 		perror("No puede abrirse el FIFO entre servidor y cliente");
@@ -271,5 +278,13 @@ void CMundoCliente::Init()
 		perror("No puede abrirse el FIFO entre cliente y servidor");
 		exit(1);
 	}
+*/
 
+//socket
+
+        printf("Introduzca su nombre:\n");
+	char nombre[50];
+	scanf("%49s", nombre);
+	sc_servidor.Connect("127.0.0.1", 10000);
+	sc_servidor.Send(nombre, sizeof(nombre));
 }

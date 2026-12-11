@@ -15,6 +15,7 @@
 
 #include "Esfera.h"
 #include "Raqueta.h"
+#include "Socket.h"
 #include "DatosMemCompartida.h"
 
 #include <sys/mman.h>
@@ -43,8 +44,10 @@ public:
 	int puntos1;
 	int puntos2;
 	
-	int fd , fd_bot, fd_sc; //de servidor a cliente
-	int fd_cs; //de cliente a seridor
+	int fd , fd_bot; //fd_sc; //de servidor a cliente
+	//int fd_cs; //de cliente a seridor
+	
+	Socket sc_servidor;
 	
 	int fin=0;
 	

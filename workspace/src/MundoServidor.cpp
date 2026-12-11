@@ -26,30 +26,55 @@ CMundoServidor::CMundoServidor()
 CMundoServidor::~CMundoServidor()
 {
 	close(fd);
-	close(fd_sc);
+	servidor.Close();
+	for(int i=0; i<=conexiones.size();i++){
+		conexiones[i].Close();
+	}
+	/*close(fd_sc);
         unlink("FIFO_SC");
-        close(fd_cs);
+        close(fd_cs);*/
+}
+
+void* hilo_conexiones(void* d)
+{
+    CMundoServidor* p = (CMundoServidor*) d;
+    p->GestionaConexiones();
+    return NULL;
 }
 
 void* hilo_comandos(void* d)
 {
-      CMundoServidor* p=(CMundoServidor*) d;
-      p->RecibeComandosJugador();
+      Cliente* a = (Cliente*) d;
+      CMundoServidor* p = a->mundo;
+      int indice = a->indice;
+      delete a;
+      pthread_detach(pthread_self());  //claramente la línea no es de cosecha propia, pero se supone que corrige errores que he detectado
+      p->RecibeComandosJugador(indice);
+      return NULL; //esto tampoco lo es, pero ayuda a que no se cierre toda al cerrar un cliente
 }
 
-void CMundoServidor::RecibeComandosJugador()
+
+void CMundoServidor::RecibeComandosJugador(int indice)
 {
-     while (1) {
-            usleep(10);
-            char tecla[100];
-            read(fd_cs, tecla, sizeof(tecla));
-            unsigned char key;
-            sscanf(tecla,"%c",&key);
-            if(key=='s')jugador1.velocidad.y=-4;
-            if(key=='w')jugador1.velocidad.y=4;
-            if(key=='l')jugador2.velocidad.y=-4;
-            if(key=='o')jugador2.velocidad.y=4;
-      }
+	pthread_mutex_lock(&mutex);
+	Socket s = conexiones[indice];
+	pthread_mutex_unlock(&mutex);
+
+	while (1) {
+		char tecla[100];
+		if (s.Receive(tecla, sizeof(tecla)) < 0)
+			break;                               // el cliente se ha desconectado
+
+		unsigned char key;
+		sscanf(tecla, "%c", &key);
+		if (indice == 0) {                       // primer cliente -> jugador1
+			if (key == 's') jugador1.velocidad.y = -4;
+			if (key == 'w') jugador1.velocidad.y =  4;
+		} else if (indice == 1) {                // segundo cliente -> jugador2
+			if (key == 'l') jugador2.velocidad.y = -4;
+			if (key == 'o') jugador2.velocidad.y =  4;
+		}                                        // índices >= 2 -> no juegan, solo ven la partida
+	}
 }
 
 void CMundoServidor::InitGL()
@@ -198,7 +223,13 @@ void CMundoServidor::OnTimer(int value)
 	
 	char cad[200];
 	sprintf(cad,"%f %f %f %f %f %f %f %f %f %f %d %d", esfera.centro.x,esfera.centro.y, 		jugador1.x1,jugador1.y1,jugador1.x2,jugador1.y2,jugador2.x1,jugador2.y1,jugador2.x2,jugador2.y2, puntos1, puntos2);
-	write(fd_sc, cad, strlen(cad)+1);
+	//write(fd_sc, cad, strlen(cad)+1);
+	
+	pthread_mutex_lock(&mutex);
+	for (unsigned int i = 0; i < conexiones.size(); i++)
+		if (activos[i])
+			conexiones[i].Send(cad, sizeof(cad));
+	pthread_mutex_unlock(&mutex);
 }
 
 void CMundoServidor::OnKeyboardDown(unsigned char key, int x, int y)
@@ -262,8 +293,8 @@ void CMundoServidor::Init()
 	dat->esfera = esfera;
 	dat->raqueta1 = jugador2;*/
 	
-//FIFO_SERVIDOR_CLIENTE
-	unlink("FIFI_SC");
+/*FIFO_SERVIDOR_CLIENTE
+	unlink("FIFO_SC");
 	
 	if (mkfifo("FIFO_SC", 0600)<0) {
         perror("No puede crearse el FIFO entre servidor y cliente");
@@ -279,7 +310,51 @@ void CMundoServidor::Init()
 		perror("No puede abrirse el FIFO entre cliente y servidor");
 		exit(1);
 	}
+*/	
+
+//Sockets
+
+	signal(SIGPIPE, SIG_IGN);                    // corrige el problema de que al cerrar un cliente se cierre todo
+	pthread_mutex_init(&mutex, NULL);
+	char ip[] = "127.0.0.1";
+	servidor.InitServer(ip, 10000);
+	pthread_create(&thid_conexiones, NULL, hilo_conexiones, this);
 	
-//Creación hilo del servidor
-	pthread_create(&thid1, NULL, hilo_comandos, this);
+}
+
+
+void CMundoServidor::GestionaConexiones()
+{
+	while (1) {
+		Socket s = servidor.Accept();            // bloqueante, solo bloquea a este hilo
+
+		char nombre[50];
+		if (s.Receive(nombre, sizeof(nombre)) <= 0)
+			continue;                            // el cliente se fue antes de mandar el nombre
+
+		pthread_mutex_lock(&mutex);
+		int indice = -1;
+		for (int i = 0; i < conexiones.size(); i++)
+			if (!activos[i]) { indice = i; break; }      // reutilizamos un hueco libre
+
+		if (indice < 0) {                                // no hay hueco: añadimos uno nuevo
+			conexiones.push_back(s);
+			nombres.push_back(nombre);
+			activos.push_back(true);
+			indice = conexiones.size() - 1;
+		} else {
+			conexiones[indice] = s;
+			nombres[indice] = nombre;
+			activos[indice] = true;
+		}
+		pthread_mutex_unlock(&mutex);
+
+		printf("Se ha conectado el cliente %d, su nombre es: %s\n", indice, nombre);
+
+		Cliente* a = new Cliente;
+		a->mundo = this;
+		a->indice = indice;
+		pthread_t th;
+		pthread_create(&th, NULL, hilo_comandos, a);     // hilo con el índice del cliente
+	}
 }

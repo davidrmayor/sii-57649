@@ -9,6 +9,7 @@ SET(COMMON_SRCS_CLIENTE
     src/Plano.cpp
     src/Raqueta.cpp
     src/Vector2D.cpp
+    src/Socket.cpp
 )
 
 SET(COMMON_SRCS_SERVIDOR
@@ -17,6 +18,7 @@ SET(COMMON_SRCS_SERVIDOR
     src/Plano.cpp
     src/Raqueta.cpp
     src/Vector2D.cpp
+    src/Socket.cpp
 )
 
 ADD_EXECUTABLE(servidor src/servidor.cpp ${COMMON_SRCS_SERVIDOR})
